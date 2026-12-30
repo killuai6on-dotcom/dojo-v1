@@ -8,7 +8,7 @@ endif
 TARGET      := dojo
 APP_TITLE   := Dojo
 APP_AUTHOR  := Player
-APP_VERSION := 0.1.0
+APP_VERSION := 0.2.0
 ICON        := icon.jpg
 ROMFS       := romfs
 

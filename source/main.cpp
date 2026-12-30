@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <string>
+#include "render3d.hpp"
 
 static SDL_Renderer* ren;
 static TTF_Font* fonts[3];
@@ -151,43 +152,10 @@ static Pose target(const Fighter& a) {
 }
 
 static void drawFighter(Fighter& a) {
-    const Hero& h = HEROES[a.hero];
     Pose to = target(a);
     float blend = a.move ? 0.45f : 0.3f;
     for (int i = 0; i < 22; i++) a.pose.p[i] += (to.p[i] - a.pose.p[i]) * blend;
-    auto X = [&](int j) { return a.x + a.face * a.pose.p[j * 2] * h.scale; };
-    auto Y = [&](int j) { return 158 - a.y - a.pose.p[j * 2 + 1] * h.scale; };
-    auto limb = [&](int i, int j, float r, Col c) { // толстая линия с тёмным контуром
-        for (int pass = 0; pass < 2; pass++)
-            for (int k = 0; k <= 12; k++)
-                disc(X(i) + (X(j) - X(i)) * k / 12, Y(i) + (Y(j) - Y(i)) * k / 12, pass ? r : r + 1, pass ? c : Col{30, 22, 24});
-    };
-    rect((int)a.x - 16, 157, 32, 3, {60, 40, 34});
-    Col arm2 = {(Uint8)(h.skin.r - 30), (Uint8)(h.skin.g - 28), (Uint8)(h.skin.b - 24)};
-    Col leg2 = {(Uint8)(h.pants.r * 4 / 5), (Uint8)(h.pants.g * 4 / 5), (Uint8)(h.pants.b * 4 / 5)};
-    // дальняя рука и нога
-    limb(1, 9, 3, arm2); limb(9, 10, 3, arm2);
-    limb(2, 5, 4.5f, leg2); limb(5, 6, 3.5f, leg2);
-    limb(1, 2, 7, h.top); // корпус: кимоно без рукавов или голый торс
-    limb(2, 3, 5, h.pants); limb(3, 4, 4, h.pants);
-    disc(X(4), Y(4), 3, h.skin);
-    disc(X(6), Y(6), 3, arm2);
-    if (h.jacket) { // ворот кимоно и чёрный пояс с концами
-        color({150, 150, 146});
-        SDL_RenderDrawLine(ren, (int)X(1) - 3 * a.face, (int)Y(1), (int)X(2) + 3 * a.face, (int)Y(2) - 6);
-        SDL_RenderDrawLine(ren, (int)X(1) + 4 * a.face, (int)Y(1) + 1, (int)X(2) - a.face, (int)Y(2) - 9);
-    }
-    rect((int)X(2) - 7, (int)Y(2) - 4, 15, 4, h.belt);
-    if (h.jacket) { rect((int)X(2) + 2 * a.face, (int)Y(2), 2, 9, h.belt); rect((int)X(2) + 5 * a.face, (int)Y(2), 2, 7, h.belt); }
-    // голова
-    disc(X(0), Y(0), 8, {30, 22, 24});
-    disc(X(0), Y(0), 7, h.skin);
-    rect((int)X(0) - 6, (int)Y(0) - 8, 13, a.hero == 0 ? 4 : 3, h.hair);
-    rect((int)X(0) - (a.face > 0 ? 7 : -4), (int)Y(0) - 6, 3, 6, h.hair);
-    rect((int)X(0) + 3 * a.face, (int)Y(0) - 2, 2, 2, {30, 22, 24});
-    // ближняя рука
-    limb(1, 7, 3.5f, h.skin); limb(7, 8, 3, h.skin);
-    disc(X(8), Y(8), 3.5f, h.skin);
+    r3::fighter(a.pose.p, a.x, a.y, a.face, a.hero);
 }
 
 // ---------------------------------------------------------------- бот
@@ -241,16 +209,6 @@ static Input readPad(int i, u64& down) {
 }
 
 // ---------------------------------------------------------------- арена и экраны
-static void arena() {
-    rect(0, 0, 320, 180, {38, 24, 30});
-    for (int x = 8; x < 320; x += 52) { rect(x, 22, 40, 82, {214, 202, 176}); rect(x + 19, 22, 2, 82, {96, 62, 44}); rect(x, 62, 40, 2, {96, 62, 44}); }
-    rect(0, 104, 320, 8, {86, 52, 36});
-    for (int i = 0; i < 42; i++) rect((i * 37) % 320, 92 + i % 3 * 3, 9, 12, {(Uint8)(40 + i % 4 * 14), 30, 38}); // зрители
-    rect(0, 112, 320, 68, {168, 118, 72});
-    for (int y = 120; y < 180; y += 12) rect(0, y, 320, 1, {136, 92, 56});
-    for (int k = 0; k < 3; k++) rect(0, 112 + k * 9, 320, 1, k == 1 ? Col{230, 230, 224} : Col{176, 36, 40}); // канаты
-}
-
 int main(int, char**) {
     romfsInit();
     padConfigureInput(2, HidNpadStyleSet_NpadStandard);
@@ -262,11 +220,9 @@ int main(int, char**) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0 || TTF_Init() != 0) return 1;
     SDL_Window* win = SDL_CreateWindow("Dojo", 0, 0, 1280, 720, 0);
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-    // бой рисуется в 320x180 и растягивается в 4 раза - получается пиксель-арт
-    SDL_Texture* pix = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, 320, 180);
     const int sizes[3] = {24, 36, 72};
     for (int i = 0; i < 3; i++) fonts[i] = TTF_OpenFont("romfs:/DejaVuSans.ttf", sizes[i]);
-    if (!ren || !pix || !fonts[0] || !fonts[1] || !fonts[2]) return 1;
+    if (!ren || !fonts[0] || !fonts[1] || !fonts[2]) return 1;
     SDL_AudioSpec want;
     SDL_zero(want);
     want.freq = 48000; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = 1024;
@@ -354,21 +310,25 @@ int main(int, char**) {
             }
         }
 
-        SDL_SetRenderTarget(ren, pix);
-        arena();
-        if (screen == FIGHT) { drawFighter(F[0]); drawFighter(F[1]); }
+        color({8, 6, 9});
+        SDL_RenderClear(ren);
+        // камера следит за бойцами: приближается вблизи и чуть поворачивается
+        static int frame = 0;
+        frame++;
+        float dist = screen == FIGHT ? std::fabs(F[0].x - F[1].x) : 140;
+        float mid = screen == FIGHT ? (F[0].x + F[1].x) / 2 : 160;
+        r3::camX += (mid - r3::camX) * 0.08f;
+        r3::camD += (215 + dist * 0.75f - r3::camD) * 0.06f;
+        r3::yaw = std::sin(frame * 0.006f) * 0.22f;
+        r3::shakeX = shake > 0 ? std::sin(shake * 5) * shake * 3 : 0;
+        if (shake > 0) shake -= 0.5f;
+        r3::arena(ren);
         if (screen == SELECT)
             for (int i = 0; i < 2; i++) {
                 F[i].hero = pick[i]; F[i].x = i ? 230 : 90; F[i].face = i ? -1 : 1;
                 F[i].hp = 1; F[i].move = F[i].stun = F[i].down = 0; F[i].y = 0; F[i].anim++;
-                drawFighter(F[i]);
             }
-        SDL_SetRenderTarget(ren, nullptr);
-        SDL_Rect dst = {shake > 0 ? (int)(std::sin(shake * 5) * shake) : 0, 0, 1280, 720};
-        if (shake > 0) shake -= 0.5f;
-        color({0, 0, 0});
-        SDL_RenderClear(ren);
-        SDL_RenderCopy(ren, pix, nullptr, &dst);
+        if (screen != MENU) { drawFighter(F[0]); drawFighter(F[1]); r3::flush(ren); }
 
         const Col white = {255, 255, 255}, gold = {255, 206, 80}, dim = {200, 190, 180};
         if (screen == MENU) {
